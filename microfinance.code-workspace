@@ -1,0 +1,22 @@
+{
+  "folders": [{ "name": "🏦 Microfinance System", "path": "." }],
+  "settings": {
+    "editor.formatOnSave": true,
+    "editor.tabSize": 2,
+    "files.exclude": { "**/node_modules": true, "**/dist": true },
+    "explorer.fileNesting.enabled": true,
+    "explorer.fileNesting.patterns": {
+      "package.json": "package-lock.json, .env*, .gitignore, tsconfig*, vite.config*",
+      "tsconfig.json": "tsconfig.*.json"
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "esbenp.prettier-vscode",
+      "dbaeumer.vscode-eslint",
+      "eamodio.gitlens",
+      "github.vscode-pull-request-github",
+      "ms-vscode.vscode-typescript-next"
+    ]
+  }
+}
