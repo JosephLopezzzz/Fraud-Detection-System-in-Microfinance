@@ -1,0 +1,1 @@
+﻿src/client/src/App.tsx(1424,8): error TS2304: Cannot find name 'Sidebar'.

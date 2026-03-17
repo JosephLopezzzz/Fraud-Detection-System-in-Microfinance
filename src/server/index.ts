@@ -107,6 +107,18 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
 app.use('/api/', limiter);
 app.use('/api/auth/', authLimiter);
 
+// ── Temp debug route ─────────────────────────
+app.get('/api/test-db', async (_req: Request, res: Response) => {
+  if (!DB_READY) return res.json({ status: 'NO_SUPABASE', message: 'Supabase keys missing in .env' });
+  try {
+    const { data, error } = await supabase.from('users').select('id, email, is_active').limit(5);
+    if (error) return res.json({ status: 'QUERY_ERROR', error: error.message, code: error.code });
+    return res.json({ status: 'OK', userCount: data?.length, users: data?.map((u:any) => u.email) });
+  } catch(e: any) {
+    return res.json({ status: 'EXCEPTION', error: e.message });
+  }
+});
+
 // ─────────────────────────────────────────────
 // 4. Middleware: JWT Authentication
 // ─────────────────────────────────────────────
@@ -153,6 +165,35 @@ const auditLog = (action: string, tableName?: string) =>
 // 5. AUTH ROUTES
 // ─────────────────────────────────────────────
 
+// ── Register route ──────────────────────────
+app.post('/api/auth/register', async (req: Request, res: Response) => {
+  const { email, password, full_name } = req.body;
+  if (!email || !password || !full_name) return res.status(400).json({ error: 'All fields required' });
+  if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+
+  // Check email not already taken
+  const { data: existing } = await supabase.from('users').select('id').eq('email', email.toLowerCase()).single();
+  if (existing) return res.status(409).json({ error: 'Email already registered' });
+
+  // Get default role (loan_officer for self-registered users)
+  const { data: role } = await supabase.from('roles').select('id').eq('name', 'loan_officer').single();
+  if (!role) return res.status(500).json({ error: 'Default role not found' });
+
+  const password_hash = await bcrypt.hash(password, 12);
+  const { data: newUser, error } = await supabase.from('users').insert({
+    id: uuidv4(), email: email.toLowerCase(), full_name, password_hash,
+    role_id: role.id, is_active: true,
+  }).select('id, email, full_name, role_id').single();
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  await supabase.from('audit_logs').insert({
+    user_id: newUser.id, action: 'REGISTER', ip_address: req.ip, user_agent: req.headers['user-agent'],
+  });
+
+  return res.status(201).json({ message: 'Account created successfully', user: newUser });
+});
+
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   const { email, password } = req.body;
   if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
@@ -163,9 +204,16 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     .eq('email', email.toLowerCase())
     .single();
 
+  // DEBUG — remove after login works
+  console.log('LOGIN ATTEMPT:', { email, userFound: !!user, isActive: user?.is_active });
+  console.log('HASH FROM DB:', user?.password_hash?.substring(0, 30));
+  console.log('PASSWORD RECEIVED:', JSON.stringify(password));
+
   if (!user || !user.is_active) return res.status(401).json({ error: 'Invalid credentials' });
 
   const valid = await bcrypt.compare(password, user.password_hash);
+  console.log('BCRYPT RESULT:', valid);
+
   if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
 
   const accessToken = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '15m' });
